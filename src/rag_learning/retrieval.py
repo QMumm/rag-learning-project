@@ -22,27 +22,37 @@ def tokenize(text: str) -> list[str]:
 class BM25Retriever:
     def __init__(self):
         self.chunks: list[Chunk] = []
+        self._tokens: list[list[str]] = []
         self._index = None
 
     def rebuild(self, chunks: Sequence[Chunk]) -> None:
         self.chunks = list(chunks)
+        self._tokens = [tokenize(chunk.text) for chunk in self.chunks]
         if not self.chunks:
             self._index = None
             return
-        corpus = [tokenize(chunk.text) for chunk in self.chunks]
         try:
             from rank_bm25 import BM25Okapi
 
-            self._index = BM25Okapi(corpus)
+            self._index = BM25Okapi(self._tokens)
         except ImportError:
-            self._index = _SimpleBM25(corpus)
+            self._index = _SimpleBM25(self._tokens)
 
     def search(self, query: str, limit: int) -> list[tuple[Chunk, float]]:
         if self._index is None:
             return []
-        scores = self._index.get_scores(tokenize(query))
-        ranked = sorted(enumerate(scores), key=lambda item: (-float(item[1]), item[0]))
-        return [(self.chunks[index], float(score)) for index, score in ranked[:limit] if score > 0]
+        query_tokens = tokenize(query)
+        if not query_tokens:
+            return []
+        query_terms = set(query_tokens)
+        scores = self._index.get_scores(query_tokens)
+        ranked_matches = (
+            (index, float(score))
+            for index, score in enumerate(scores)
+            if query_terms.intersection(self._tokens[index])
+        )
+        ranked = sorted(ranked_matches, key=lambda item: (-item[1], item[0]))
+        return [(self.chunks[index], score) for index, score in ranked[:limit]]
 
 
 class _SimpleBM25:

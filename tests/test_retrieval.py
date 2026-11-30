@@ -1,5 +1,8 @@
+import sys
+from types import SimpleNamespace
+
 from rag_learning.models import Chunk
-from rag_learning.retrieval import apply_reranking, reciprocal_rank_fusion
+from rag_learning.retrieval import BM25Retriever, apply_reranking, reciprocal_rank_fusion
 
 
 def chunk(chunk_id: str) -> Chunk:
@@ -42,3 +45,21 @@ def test_rrf_ignores_candidates_without_metadata():
     fused = reciprocal_rank_fusion([], [("unknown", 0.1)], {}, rrf_k=60)
 
     assert fused == []
+
+
+def test_bm25_returns_single_document_matches_even_when_scores_are_negative(monkeypatch):
+    class NegativeScoreBM25:
+        def __init__(self, corpus):
+            self.corpus = corpus
+
+        def get_scores(self, query_tokens):
+            return [-0.5 if set(query_tokens).intersection(tokens) else 0.0 for tokens in self.corpus]
+
+    monkeypatch.setitem(sys.modules, "rank_bm25", SimpleNamespace(BM25Okapi=NegativeScoreBM25))
+    retriever = BM25Retriever()
+    matching = Chunk("match", "doc", "lesson.md", "RAG uses BM25 ranking.")
+    retriever.rebuild([matching])
+
+    results = retriever.search("BM25 ranking", limit=5)
+
+    assert [candidate.chunk_id for candidate, _ in results] == ["match"]
