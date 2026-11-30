@@ -1,0 +1,14 @@
+[
+  {
+    "question": "RAG 的两个主要阶段是什么？",
+    "relevant_snippet": "离线索引阶段和在线查询阶段"
+  },
+  {
+    "question": "RRF 如何合并不同检索方法的结果？",
+    "relevant_snippet": "按排名合并候选"
+  },
+  {
+    "question": "Hit Rate@k 和 MRR 用来观察什么？",
+    "relevant_snippet": "第一个正确结果的排名计算倒数排名"
+  }
+]

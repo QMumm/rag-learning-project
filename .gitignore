@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# User data, uploaded documents, and local indexes
+data/uploads/
+data/chroma/
+data/*.sqlite3
+uploads/
+chroma/
+*.sqlite3
+*.db
+
+# Local model and generated files
+models/
+*.pt
+*.bin
+*.safetensors
