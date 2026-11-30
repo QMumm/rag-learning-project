@@ -1,14 +1,62 @@
 [
   {
     "question": "RAG 的两个主要阶段是什么？",
-    "relevant_snippet": "离线索引阶段和在线查询阶段"
+    "relevant_snippets": ["离线索引阶段和在线查询阶段"],
+    "answerable": true
+  },
+  {
+    "question": "离线索引阶段会处理哪些事情？",
+    "relevant_snippets": ["解析文档、切分文本、计算文本向量"],
+    "answerable": true
+  },
+  {
+    "question": "为什么文本块之间要保留重叠？",
+    "relevant_snippets": ["块之间保留适度重叠，可以降低段落边界导致的信息断裂"],
+    "answerable": true
+  },
+  {
+    "question": "在线查询阶段会把问题怎样处理？",
+    "relevant_snippets": ["在线查询阶段会把问题转换为向量"],
+    "answerable": true
+  },
+  {
+    "question": "RAG 回答为什么应该返回来源？",
+    "relevant_snippets": ["回答应以检索到的内容为依据，并返回来源"],
+    "answerable": true
+  },
+  {
+    "question": "向量检索和 BM25 各自擅长什么？",
+    "relevant_snippets": ["向量检索擅长匹配语义相近的表达", "BM25 等关键词检索擅长命中实体名和精确术语"],
+    "answerable": true
   },
   {
     "question": "RRF 如何合并不同检索方法的结果？",
-    "relevant_snippet": "按排名合并候选"
+    "relevant_snippets": ["按排名合并候选"],
+    "answerable": true
+  },
+  {
+    "question": "为什么 RRF 不直接比较不同检索器的原始分数？",
+    "relevant_snippets": ["不用让不同检索器的原始分数直接比较"],
+    "answerable": true
+  },
+  {
+    "question": "重排器在 RAG 流程中做什么？",
+    "relevant_snippets": ["重排器会综合问题与候选片段内容，对初次召回结果重新排序"],
+    "answerable": true
+  },
+  {
+    "question": "重排器为什么只处理有限数量的候选？",
+    "relevant_snippets": ["它通常只处理有限数量的候选，因此可在提高相关性的同时控制计算量"],
+    "answerable": true
   },
   {
     "question": "Hit Rate@k 和 MRR 用来观察什么？",
-    "relevant_snippet": "第一个正确结果的排名计算倒数排名"
+    "relevant_snippets": ["Hit Rate@k 表示正确资料是否出现在前 k 个结果中", "MRR 根据第一个正确结果的排名计算倒数排名"],
+    "answerable": true
+  },
+  {
+    "question": "这份资料中推荐使用哪一个数据库事务隔离级别？",
+    "relevant_snippets": [],
+    "answerable": false
   }
 ]

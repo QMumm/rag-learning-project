@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +13,8 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from .config import Settings
+from .chunking import chunk_pages
+from .ingestion import parse_document
 from .providers import ProviderError, create_providers
 from .service import RAGService
 from .storage import ChromaVectorStore, SQLiteRepository
@@ -96,6 +98,43 @@ def create_app(service: RAGService | None = None) -> FastAPI:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/v1/chunk-preview")
+    async def chunk_preview(
+        file: Annotated[UploadFile, File()],
+        strategy: Literal["paragraph", "fixed", "markdown_heading"] = "paragraph",
+        max_chars: int = Query(default=800, ge=80, le=4000),
+        overlap: int = Query(default=120, ge=0, le=3999),
+    ):
+        contents = await file.read(get_service().settings.max_upload_bytes + 1)
+        if len(contents) > get_service().settings.max_upload_bytes:
+            raise HTTPException(status_code=413, detail="Uploaded file exceeds the configured size limit")
+        if overlap >= max_chars:
+            raise HTTPException(status_code=422, detail="overlap must be smaller than max_chars")
+        try:
+            pages = await run_in_threadpool(
+                parse_document, file.filename or "preview.txt", contents
+            )
+            pieces = await run_in_threadpool(
+                chunk_pages,
+                pages,
+                max_chars=max_chars,
+                overlap=overlap,
+                strategy=strategy,
+            )
+            return {
+                "filename": file.filename or "preview.txt",
+                "strategy": strategy,
+                "max_chars": max_chars,
+                "overlap": overlap,
+                "chunk_count": len(pieces),
+                "chunks": [
+                    {"index": index, "text": text, "page_number": page}
+                    for index, (text, page) in enumerate(pieces)
+                ],
+            }
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.get("/api/v1/documents")
     def list_documents():

@@ -7,6 +7,7 @@ from functools import wraps
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
+from time import perf_counter
 from typing import Protocol
 
 from .chunking import chunk_pages
@@ -180,6 +181,8 @@ class RAGService:
                     {
                         "stages": {"bm25": [], "vector": [], "rrf": [], "rerank": []},
                         "rerank_enabled": self.settings.rerank_provider != "none",
+                        "timings_ms": {"bm25": 0.0, "vector": 0.0, "rrf": 0.0, "rerank": 0.0, "generation": 0.0, "total": 0.0},
+                        "candidate_counts": {"bm25": 0, "vector": 0, "rrf": 0, "rerank": 0, "final": 0},
                     }
                     if include_debug
                     else None
@@ -187,22 +190,32 @@ class RAGService:
             }
         top_k = top_k or self.settings.default_top_k
         candidates = self.settings.retrieval_candidates
+        timings: dict[str, float] = {}
+        started = perf_counter()
+        stage_started = perf_counter()
         bm25_results = self.bm25.search(question, candidates)
+        timings["bm25"] = (perf_counter() - stage_started) * 1000
+        stage_started = perf_counter()
         query_vectors = self.embedder.embed([question])
         if len(query_vectors) != 1:
             raise ValueError("Embedding provider did not return exactly one query vector")
         vector_results = self.vector_store.query(query_vectors[0], candidates)
+        timings["vector"] = (perf_counter() - stage_started) * 1000
+        stage_started = perf_counter()
         ids = [chunk.chunk_id for chunk, _ in bm25_results] + [chunk_id for chunk_id, _ in vector_results]
         chunks_by_id = self.repository.get_chunks(ids)
         fused = reciprocal_rank_fusion(
             bm25_results, vector_results, chunks_by_id, rrf_k=self.settings.rrf_k
         )
+        timings["rrf"] = (perf_counter() - stage_started) * 1000
         rerank_enabled = self.settings.rerank_provider != "none"
+        stage_started = perf_counter()
         reranked = (
             apply_reranking(question, fused[:candidates], self.reranker, candidates)
             if rerank_enabled
             else []
         )
+        timings["rerank"] = (perf_counter() - stage_started) * 1000
         ranked = reranked[:top_k] if rerank_enabled else fused[:top_k]
         if not ranked:
             return {
@@ -216,13 +229,18 @@ class RAGService:
                     fused=fused,
                     reranked=reranked,
                     chunks_by_id=chunks_by_id,
+                    timings=timings,
+                    started=started,
+                    final_count=0,
                 ),
             }
         context = "\n\n".join(
             f"[来源: {chunk.source}{f', 第 {chunk.page_number} 页' if chunk.page_number else ''}]\n{chunk.text}"
             for chunk in ranked
         )
+        stage_started = perf_counter()
         answer = self.generator.generate(question, context)
+        timings["generation"] = (perf_counter() - stage_started) * 1000
         sources = [
             {
                 "chunk_id": chunk.chunk_id,
@@ -242,6 +260,9 @@ class RAGService:
             fused=fused,
             reranked=reranked,
             chunks_by_id=chunks_by_id,
+            timings=timings,
+            started=started,
+            final_count=len(ranked),
         )
         return {"answer": answer, "sources": sources, "debug": debug}
 
@@ -255,6 +276,9 @@ class RAGService:
         fused: list[Chunk],
         reranked: list[Chunk],
         chunks_by_id: dict[str, Chunk],
+        timings: dict[str, float],
+        started: float,
+        final_count: int,
     ) -> dict[str, object] | None:
         if not include_debug:
             return None
@@ -288,7 +312,23 @@ class RAGService:
             candidate(chunk, rank, float(chunk.rerank_score or 0.0), "reranker")
             for rank, chunk in enumerate(reranked, start=1)
         ] if rerank_enabled else []
+        timings = {
+            "bm25": round(timings.get("bm25", 0.0), 2),
+            "vector": round(timings.get("vector", 0.0), 2),
+            "rrf": round(timings.get("rrf", 0.0), 2),
+            "rerank": round(timings.get("rerank", 0.0), 2),
+            "generation": round(timings.get("generation", 0.0), 2),
+            "total": round((perf_counter() - started) * 1000, 2),
+        }
         return {
             "stages": {"bm25": bm25, "vector": vector, "rrf": rrf, "rerank": rerank},
             "rerank_enabled": rerank_enabled,
+            "timings_ms": timings,
+            "candidate_counts": {
+                "bm25": len(bm25),
+                "vector": len(vector),
+                "rrf": len(rrf),
+                "rerank": len(rerank),
+                "final": final_count,
+            },
         }

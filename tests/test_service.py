@@ -122,6 +122,52 @@ def test_upload_rejects_oversized_content(tmp_path):
         service.ingest("lesson.txt", b"x" * 9)
 
 
+def test_empty_question_is_rejected_before_retrieval(tmp_path):
+    service, _, _ = make_service(tmp_path)
+
+    with pytest.raises(ValueError, match="must not be empty"):
+        service.query("   ")
+
+
+def test_ingest_rejects_embedding_count_mismatch_without_side_effects(tmp_path):
+    service, repository, vector_store = make_service(tmp_path)
+
+    class BrokenEmbedder:
+        fingerprint = "fake:wrong-count"
+
+        def embed(self, texts):
+            return []
+
+    service.embedder = BrokenEmbedder()
+    with pytest.raises(ValueError, match="different number of vectors"):
+        service.ingest("lesson.txt", b"A lesson that should not be saved.")
+
+    assert repository.all_chunks() == []
+    assert vector_store.count() == 0
+    assert list(service.settings.upload_dir.glob("*")) == []
+
+
+def test_rebuild_failure_preserves_previous_fingerprint_and_vectors(tmp_path):
+    service, repository, vector_store = make_service(tmp_path)
+    document = service.ingest("lesson.txt", b"A lesson that already has vectors.")
+    original_fingerprint = repository.get_index_fingerprint()
+    original_count = vector_store.count()
+
+    class BrokenEmbedder:
+        fingerprint = "fake:rebuild-fails"
+
+        def embed(self, texts):
+            return []
+
+    service.embedder = BrokenEmbedder()
+    with pytest.raises(ValueError, match="different number of vectors"):
+        service.rebuild_index()
+
+    assert repository.get_index_fingerprint() == original_fingerprint
+    assert vector_store.count() == original_count == document.chunk_count
+    assert service.index_mismatch is False
+
+
 def test_query_debug_contains_ranked_retrieval_stages(tmp_path):
     service, _, _ = make_service(tmp_path)
     service.ingest("lesson.md", "RAG uses retrieval and BM25 ranking.".encode())
@@ -130,6 +176,11 @@ def test_query_debug_contains_ranked_retrieval_stages(tmp_path):
     debug = result["debug"]
 
     assert debug["rerank_enabled"] is False
+    assert set(debug["timings_ms"]) == {"bm25", "vector", "rrf", "rerank", "generation", "total"}
+    assert debug["candidate_counts"]["final"] == 1
+    assert all(value >= 0 for value in debug["timings_ms"].values())
+    assert all(debug["candidate_counts"][stage] == len(items)
+               for stage, items in debug["stages"].items())
     assert list(debug["stages"]) == ["bm25", "vector", "rrf", "rerank"]
     assert debug["stages"]["rerank"] == []
     for stage_name in ("bm25", "vector", "rrf"):
@@ -164,10 +215,9 @@ def test_debug_is_omitted_when_not_requested_and_empty_index_is_consistent(tmp_p
     service, _, _ = make_service(tmp_path)
 
     empty = service.query("question", include_debug=True)
-    assert empty["debug"] == {
-        "stages": {"bm25": [], "vector": [], "rrf": [], "rerank": []},
-        "rerank_enabled": False,
-    }
+    assert empty["debug"]["stages"] == {"bm25": [], "vector": [], "rrf": [], "rerank": []}
+    assert empty["debug"]["rerank_enabled"] is False
+    assert empty["debug"]["candidate_counts"]["final"] == 0
 
     service.ingest("lesson.txt", b"A small searchable lesson.")
     assert service.query("searchable", include_debug=False)["debug"] is None

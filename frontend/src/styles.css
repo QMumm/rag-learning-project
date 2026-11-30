@@ -200,3 +200,16 @@ button:disabled { cursor: not-allowed; }
   .inspect-panel.mobile-inspect .stage-list { max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+
+.chunk-lab { margin: 14px 0 16px; padding: 11px; border: 1px solid #e9eee7; border-radius: 8px; background: #fbfdf9; }
+.chunk-parameters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.chunk-parameters label { color: #657366; font-size: 10px; }
+.chunk-parameters input { box-sizing: border-box; width: 100%; min-width: 0; margin-top: 4px; padding: 5px; border: 1px solid #e0e8df; border-radius: 5px; background: #fff; color: #4d6150; }
+.chunk-lab-heading, .chunk-preview-summary, .metrics-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chunk-lab-badge { padding: 2px 5px; border-radius: 3px; color: #769078; background: #edf3eb; font: 7px var(--mono); }
+.chunk-lab > p { margin: 7px 0 9px; color: #9aa39a; font-size: 8px; line-height: 1.65; }
+.chunk-lab select { width: 100%; height: 28px; padding: 0 7px; border: 1px solid #e0e8df; border-radius: 5px; color: #657366; background: #fff; font-size: 9px; outline: 0; }
+.chunk-preview-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: 100%; height: 28px; margin-top: 7px; border: 1px solid #d8e4d7; border-radius: 5px; color: #5d7b61; background: #f2f7f1; font-size: 9px; cursor: pointer; }.chunk-preview-button:disabled { opacity: .65; cursor: wait; }
+.chunk-preview-result { margin-top: 9px; padding-top: 8px; border-top: 1px solid #e8eee6; }.chunk-preview-summary { color: #68756a; font-size: 8px; }.chunk-preview-summary span { color: #9aa39b; font: 8px var(--mono); }
+.chunk-preview-card { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 5px; margin-top: 6px; padding: 6px; border: 1px solid #edf1eb; border-radius: 5px; background: #fff; }.chunk-preview-card > span { color: #9aaa99; font: 8px var(--mono); }.chunk-preview-card p { margin: 0; color: #778278; font-size: 8px; line-height: 1.65; overflow-wrap: anywhere; }.chunk-preview-result > small { display: block; margin-top: 6px; color: #a6ada5; font-size: 7px; }
+.pipeline-metrics { margin: 2px 0 10px; padding: 9px; border: 1px solid #e8eee7; border-radius: 7px; background: #fbfdfb; }.metrics-heading { color: #758177; font-size: 8px; }.metrics-heading strong { color: #5d7862; font: 9px var(--mono); font-weight: 400; }.metrics-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 5px 10px; margin-top: 8px; color: #9aa39a; font-size: 8px; }.metrics-grid b { float: right; color: #7b8d7c; font: 8px var(--mono); font-weight: 400; }.pipeline-metrics > small { display: block; margin-top: 8px; color: #a5aca4; font-size: 7px; }

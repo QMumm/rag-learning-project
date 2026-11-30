@@ -5,7 +5,7 @@ import {
   MoreHorizontal, PanelLeftClose, Plus, RefreshCw, Search, Send, Settings2, Sparkles,
   Trash2, UploadCloud, X,
 } from 'lucide-react';
-import { api, type DocumentRecord, type Health, type QueryResult, type RetrievalDebug, type StageCandidate } from './api';
+import { api, type ChunkPreview, type DocumentRecord, type Health, type QueryResult, type RetrievalDebug, type StageCandidate } from './api';
 
 type ChatEntry = { id: string; question: string; result: QueryResult; createdAt: string };
 type MobilePanel = 'library' | 'chat' | 'inspect';
@@ -48,7 +48,14 @@ function App() {
   const [activePanel, setActivePanel] = useState<MobilePanel>('chat');
   const [expandedStages, setExpandedStages] = useState<string[]>(['rrf']);
   const [expandedSources, setExpandedSources] = useState<string[]>([]);
+  const [chunkStrategy, setChunkStrategy] = useState<ChunkPreview['strategy']>('paragraph');
+  const [chunkMaxChars, setChunkMaxChars] = useState(800);
+  const [chunkOverlap, setChunkOverlap] = useState(120);
+  const chunkParamsValid = Number.isInteger(chunkMaxChars) && chunkMaxChars >= 80 && chunkMaxChars <= 4000 && Number.isInteger(chunkOverlap) && chunkOverlap >= 0 && chunkOverlap < chunkMaxChars;
+  const [chunkPreview, setChunkPreview] = useState<ChunkPreview | null>(null);
+  const [chunkPreviewing, setChunkPreviewing] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const chunkPreviewInput = useRef<HTMLInputElement>(null);
   const questionInput = useRef<HTMLTextAreaElement>(null);
 
   const refreshWorkspace = useCallback(async () => {
@@ -132,6 +139,20 @@ function App() {
     }
   };
 
+  const previewChunks = async (file?: File) => {
+    const selected = file ?? chunkPreviewInput.current?.files?.[0];
+    if (!selected || !chunkParamsValid || chunkPreviewing) return;
+    setChunkPreviewing(true);
+    try {
+      setChunkPreview(await api.chunkPreview(selected, chunkStrategy, chunkMaxChars, chunkOverlap));
+    } catch (error) {
+      setServiceError(error instanceof Error ? error.message : '切分预览失败');
+    } finally {
+      setChunkPreviewing(false);
+      if (chunkPreviewInput.current) chunkPreviewInput.current.value = '';
+    }
+  };
+
   const toggleStage = (stage: string) => {
     setExpandedStages((current) => current.includes(stage) ? current.filter((id) => id !== stage) : [...current, stage]);
   };
@@ -142,7 +163,9 @@ function App() {
 
   const currentEntry = chat[0];
   const debug: RetrievalDebug | null = currentEntry?.result.debug ?? null;
-  const totalCandidates = debug ? Object.values(debug.stages).reduce((sum, items) => sum + items.length, 0) : 0;
+  const totalCandidates = debug ? new Set(Object.values(debug.stages).flat().map((candidate) => candidate.chunk_id)).size : 0;
+  const timings = debug?.timings_ms ?? { bm25: 0, vector: 0, rrf: 0, rerank: 0, generation: 0, total: 0 };
+  const candidateCounts = debug?.candidate_counts ?? { bm25: 0, vector: 0, rrf: 0, rerank: 0, final: 0 };
   const indexNeedsRebuild = health?.status === 'needs_rebuild';
 
   return (
@@ -185,6 +208,24 @@ function App() {
             <span className="summary-divider" />
             <span><strong>{health?.chunks ?? '—'}</strong> 个文本块</span>
           </div>
+
+          <section className="chunk-lab" aria-label="切分实验">
+            <div className="chunk-lab-heading"><span className="section-label">切分实验</span><span className="chunk-lab-badge">学习工具</span></div>
+            <p>比较不同策略如何把资料切成可检索片段。</p>
+            <select aria-label="切分策略" disabled={chunkPreviewing} value={chunkStrategy} onChange={(event) => setChunkStrategy(event.target.value as ChunkPreview['strategy'])}>
+              <option value="paragraph">段落感知</option>
+              <option value="fixed">固定长度</option>
+              <option value="markdown_heading">Markdown 标题</option>
+            </select>
+            <div className="chunk-parameters">
+              <label>片段长度<input aria-label="片段长度" type="number" min={80} max={4000} step={1} disabled={chunkPreviewing} value={Number.isNaN(chunkMaxChars) ? '' : chunkMaxChars} onChange={(event) => setChunkMaxChars(event.target.valueAsNumber)} /></label>
+              <label>重叠字符<input aria-label="重叠字符" type="number" min={0} max={Number.isFinite(chunkMaxChars) ? chunkMaxChars - 1 : 3999} step={1} disabled={chunkPreviewing} value={Number.isNaN(chunkOverlap) ? '' : chunkOverlap} onChange={(event) => setChunkOverlap(event.target.valueAsNumber)} /></label>
+            </div>
+            {!chunkParamsValid && <p role="status">长度须为 80–4000 的整数，重叠须为非负整数且小于长度。</p>}
+            <input ref={chunkPreviewInput} className="visually-hidden" type="file" accept=".txt,.md,.pdf,.docx" onChange={(event) => void previewChunks(event.target.files?.[0])} aria-label="选择切分实验文件" />
+            <button className="chunk-preview-button" onClick={() => chunkPreviewInput.current?.click()} disabled={chunkPreviewing || !chunkParamsValid}>{chunkPreviewing ? <LoaderCircle size={14} className="spin" /> : <FlaskConical size={14} />}{chunkPreviewing ? '正在预览…' : '选择文件预览'}</button>
+            {chunkPreview && <div className="chunk-preview-result"><div className="chunk-preview-summary"><strong>{chunkPreview.filename}</strong><span>{chunkPreview.chunk_count} 个片段</span></div>{chunkPreview.chunks.slice(0, 3).map((chunk) => <article className="chunk-preview-card" key={chunk.index}><span>#{String(chunk.index + 1).padStart(2, '0')}</span><p>{chunk.text}</p></article>)}{chunkPreview.chunk_count > 3 && <small>仅展示前 3 个片段</small>}</div>}
+          </section>
 
           <div className="section-row"><span className="section-label">资料文件</span><button className="text-action" onClick={() => fileInput.current?.click()}><Plus size={15} />添加</button></div>
           <input ref={fileInput} className="visually-hidden" type="file" accept=".txt,.md,.pdf,.docx" multiple onChange={handleFileChange} aria-label="上传学习资料" />
@@ -290,6 +331,8 @@ function App() {
               </section>;
             })}</div>
           )}
+
+          {debug && <div className="pipeline-metrics" aria-label="检索耗时与候选统计"><div className="metrics-heading"><span>本次查询统计</span><strong>{timings.total.toFixed(1)} ms</strong></div><div className="metrics-grid"><span>BM25 <b>{timings.bm25.toFixed(1)} ms</b></span><span>向量 <b>{timings.vector.toFixed(1)} ms</b></span><span>RRF <b>{timings.rrf.toFixed(1)} ms</b></span><span>重排 <b>{debug.rerank_enabled ? `${timings.rerank.toFixed(1)} ms` : '未启用'}</b></span><span>生成 <b>{timings.generation.toFixed(1)} ms</b></span></div><small>候选：BM25 {candidateCounts.bm25} / 向量 {candidateCounts.vector} / RRF {candidateCounts.rrf} / 重排 {candidateCounts.rerank}，最终引用 {candidateCounts.final}</small></div>}
 
           <div className="inspect-footer"><div className="inspector-note-icon"><FlaskConical size={15} /></div><p><strong>为什么检查检索过程？</strong><br />RAG 会先找资料，再生成回答。每一步都能检查，可以更容易定位错误来自哪里。</p><button aria-label="查看学习路线" title="查看 README 中的 RAG 学习路线"><ArrowUpRight size={15} /></button></div>
         </aside>

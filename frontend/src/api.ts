@@ -32,6 +32,30 @@ export type RetrievalDebug = {
     rerank: StageCandidate[];
   };
   rerank_enabled: boolean;
+  timings_ms: {
+    bm25: number;
+    vector: number;
+    rrf: number;
+    rerank: number;
+    generation: number;
+    total: number;
+  };
+  candidate_counts: {
+    bm25: number;
+    vector: number;
+    rrf: number;
+    rerank: number;
+    final: number;
+  };
+};
+
+export type ChunkPreview = {
+  filename: string;
+  strategy: 'paragraph' | 'fixed' | 'markdown_heading';
+  max_chars: number;
+  overlap: number;
+  chunk_count: number;
+  chunks: { index: number; text: string; page_number: number | null }[];
 };
 
 export type Citation = {
@@ -90,4 +114,12 @@ export const api = {
     }),
   rebuild: () =>
     request<{ status: string; chunks_reembedded: number }>('/api/v1/index/rebuild', { method: 'POST' }),
+  chunkPreview: async (file: File, strategy: ChunkPreview['strategy'], maxChars: number, overlap: number) => {
+    const body = new FormData();
+    body.append('file', file);
+    return request<ChunkPreview>(
+      `/api/v1/chunk-preview?strategy=${encodeURIComponent(strategy)}&max_chars=${maxChars}&overlap=${overlap}`,
+      { method: 'POST', body },
+    );
+  },
 };

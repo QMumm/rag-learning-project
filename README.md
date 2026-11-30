@@ -34,6 +34,7 @@ curl.exe -H "Content-Type: application/json" -d '{"question":"RAG 的两个主�
 | --- | --- |
 | `GET /health` | 服务、文档数、文本块数和向量数；embedding 配置变化时提示需要重建 |
 | `POST /api/v1/documents` | 上传 TXT、Markdown、PDF 或 DOCX，解析并建立索引 |
+| `POST /api/v1/chunk-preview` | 预览段落、固定长度或 Markdown 标题切分，不写入知识库；查询参数 `strategy`、`max_chars`（80–4000）、`overlap`（非负且小于长度） |
 | `GET /api/v1/documents` | 列出已摄取文档 |
 | `DELETE /api/v1/documents/{document_id}` | 删除文档、文本块、向量和上传副本 |
 | `POST /api/v1/query` | 检索并回答；`top_k` 可选，`include_debug` 返回排名信息 |
@@ -73,7 +74,7 @@ pip install -e ".[dev,local-reranker]"
 
 ```powershell
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -95,7 +96,9 @@ npm run build
 python scripts/evaluate.py
 ```
 
-需启动 Ollama 并安装 embedding 模型，或配置可用的 OpenAI 兼容 embedding 服务。切换 `RERANK_PROVIDER` 可对比无重排、CrossEncoder 和 Cohere；指标是三个小样例上的演示数据。
+需启动 Ollama 并安装 embedding 模型，或配置可用的 OpenAI 兼容 embedding 服务。切换 `RERANK_PROVIDER` 可对比无重排、CrossEncoder 和 Cohere。评估集包含多片段相关性标注与无答案问题，输出 P@3、R@3、nDCG@3、Hit@3 和 MRR；无答案问题单独计数，不参与检索指标均值。这些合成教学数据不能代表生产效果。
+
+左侧切分实验可调整片段长度和重叠字符，预览文件的前三个片段。右侧查询统计展示各阶段耗时、候选数与最终引用数；顶部候选数按片段 ID 去重，避免重复累计各阶段的同一片段。
 
 ## 开发与测试
 
